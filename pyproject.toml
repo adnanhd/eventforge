@@ -46,6 +46,7 @@ logfire = ["logfire>=1.0.0"]
 # Optional pub/sub transport backends.
 redis = ["redis>=5.0"]
 nats = ["nats-py>=2.0"]
+zenoh = ["eclipse-zenoh>=1.0"]
 # Dev / test
 dev = [
     "pytest>=7.0.0",
