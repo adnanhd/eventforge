@@ -70,6 +70,10 @@ from typing import (
     cast,
 )
 
+import inspect
+from typing import get_type_hints
+
+from eventforge.annotations import Topic
 from eventforge.types import TaskContext
 
 if TYPE_CHECKING:
@@ -324,6 +328,7 @@ class Eventful:
         *,
         owner: Optional[Observable] = None,
         name: Optional[str] = None,
+        schema: Optional[type] = None,
     ) -> None:
         self._subscribers: List[Callable[..., Any]] = []
         self._dispatcher = dispatcher or BroadcastDispatcher()
@@ -333,6 +338,35 @@ class Eventful:
         # approach where Meter.__init__ was rewritten to wrap channel.fire.
         self._owner = owner
         self._name = name
+        self._schema = schema
+        self._owner_cls: Optional[type] = None
+        self._attr_name: Optional[str] = None
+
+    def __set_name__(self, owner: type, name: str) -> None:
+        self._owner_cls = owner
+        self._attr_name = name
+        if self._name is None:
+            self._name = name
+
+    def hook(self, fn: Callable[..., Any]) -> Callable[..., Any]:
+        """Class-level decorator: subscribe ``fn`` to this event on all instances.
+
+        Usage::
+
+            class TrainObs(Observable):
+                epoch_end = Eventful()
+
+            @TrainObs.epoch_end.hook
+            def log_metrics(ctx):
+                print(ctx.metrics)
+        """
+        if self._owner_cls is None or self._attr_name is None:
+            raise TypeError(
+                "hook() requires Eventful to be a class attribute "
+                "(needs __set_name__)"
+            )
+        _register_class_subscriber(self._owner_cls, self._attr_name, fn)
+        return fn
 
     def subscribe(self, fn: Callable[..., Any]) -> Callable[..., Any]:
         """Register ``fn`` to receive every fire on this channel. Returns ``fn``."""
@@ -355,13 +389,19 @@ class Eventful:
         """Dispatch to instance subscribers (via Dispatcher) and then to
         class-level subscribers registered via :func:`observe`, if this
         Eventful was constructed with ``owner`` + ``name``.
+
+        When a pydantic ``schema`` was provided at construction, the first
+        positional argument is validated against it before dispatch.
         """
+        if self._schema is not None:
+            self._validate(args, kwargs)
         with self._lock:
             subs = list(self._subscribers)
         self._dispatcher.dispatch(subs, args, kwargs)
 
-        if self._owner is not None and self._name is not None:
-            for klass in type(self._owner).__mro__:
+        owner_cls = type(self._owner) if self._owner is not None else self._owner_cls
+        if owner_cls is not None and self._name is not None:
+            for klass in owner_cls.__mro__:
                 if klass is object:
                     continue
                 with _CLASS_SUBSCRIBERS_LOCK:
@@ -381,6 +421,57 @@ class Eventful:
                             fn,
                         )
 
+    def _validate(self, args: tuple, kwargs: dict) -> None:
+        """Validate the fire payload against ``self._schema``."""
+        from pydantic import BaseModel, ValidationError
+
+        schema = self._schema
+        assert schema is not None
+        if args:
+            payload = args[0]
+            if isinstance(payload, dict):
+                schema.model_validate(payload)
+            elif isinstance(payload, BaseModel):
+                schema.model_validate(payload.model_dump())
+            else:
+                schema.model_validate(payload, from_attributes=True)
+        elif kwargs:
+            schema.model_validate(kwargs)
+
+    def serialize(self, *args: Any, **kwargs: Any) -> dict:
+        """Validate and return the payload as a serializable dict.
+
+        Only called when a subscriber (logger, telemetry) needs the
+        serialized form -- demand-driven, no overhead otherwise.
+        """
+        from pydantic import BaseModel
+
+        if self._schema is None:
+            raise TypeError(
+                f"serialize() requires a schema on {self._name!r}"
+            )
+        if args:
+            payload = args[0]
+            if isinstance(payload, dict):
+                validated = self._schema.model_validate(payload)
+            elif isinstance(payload, BaseModel):
+                validated = self._schema.model_validate(
+                    payload.model_dump()
+                )
+            else:
+                validated = self._schema.model_validate(
+                    payload, from_attributes=True
+                )
+        elif kwargs:
+            validated = self._schema.model_validate(kwargs)
+        else:
+            validated = self._schema()
+        return validated.model_dump()
+
+    @property
+    def schema(self) -> Optional[type]:
+        return self._schema
+
     @property
     def subscribers(self) -> List[Callable[..., Any]]:
         with self._lock:
@@ -388,6 +479,86 @@ class Eventful:
 
     def set_dispatcher(self, dispatcher: Dispatcher) -> None:
         self._dispatcher = dispatcher
+
+
+def _extract_topics(fn: Callable[..., Any]) -> Dict[str, str]:
+    """Extract {param_name: topic_name} from Annotated[T, Topic(...)] hints."""
+    sig = inspect.signature(fn)
+    globalns = getattr(fn, "__globals__", {})
+    try:
+        hints = get_type_hints(fn, globalns=globalns, include_extras=True)
+    except Exception:
+        hints = {
+            name: p.annotation
+            for name, p in sig.parameters.items()
+            if p.annotation is not inspect.Parameter.empty
+        }
+    result: Dict[str, str] = {}
+    for param, hint in hints.items():
+        if param == "return":
+            continue
+        args = getattr(hint, "__metadata__", ())
+        for meta in args:
+            if isinstance(meta, Topic):
+                result[param] = meta.name
+                break
+    return result
+
+
+def _get_class_eventful(cls: type, name: str) -> "Eventful":
+    """Get the class-level Eventful attribute by name."""
+    eventful = vars(cls).get(name)
+    if not isinstance(eventful, Eventful):
+        for base in cls.__mro__[1:]:
+            eventful = vars(base).get(name)
+            if isinstance(eventful, Eventful):
+                break
+    if not isinstance(eventful, Eventful):
+        raise AttributeError(
+            f"{cls.__name__} has no Eventful attribute {name!r}"
+        )
+    return eventful
+
+
+# Barrier state: per (Observable class, barrier_id) -> {topic: fresh_value}
+_BARRIERS: Dict[Tuple[type, int], Dict[str, Any]] = {}
+_BARRIER_COUNTER = 0
+_BARRIER_LOCK = threading.Lock()
+
+
+def _register_barrier(
+    cls: type,
+    fn: Callable[..., Any],
+    topics: Dict[str, str],
+) -> None:
+    """Wire a push-barrier: fn fires when all topics are fresh."""
+    global _BARRIER_COUNTER
+    with _BARRIER_LOCK:
+        barrier_id = _BARRIER_COUNTER
+        _BARRIER_COUNTER += 1
+
+    required = set(topics.values())
+    param_to_topic = topics
+
+    def _make_handler(topic_name: str) -> Callable[..., Any]:
+        def _on_fire(*args: Any, **kwargs: Any) -> None:
+            key = (cls, barrier_id)
+            with _BARRIER_LOCK:
+                state = _BARRIERS.setdefault(key, {})
+                state[topic_name] = args[0] if args else kwargs
+                if set(state.keys()) >= required:
+                    collected = dict(state)
+                    state.clear()
+            if set(collected.keys()) >= required:
+                call_kwargs = {
+                    p: collected[t] for p, t in param_to_topic.items()
+                }
+                fn(**call_kwargs)
+        return _on_fire
+
+    for topic_name in required:
+        eventful = _get_class_eventful(cls, topic_name)
+        eventful.hook(_make_handler(topic_name))
 
 
 # =============================================================================
@@ -451,6 +622,39 @@ class Observable:
             )
         target.fire(*args, **kwargs)
         return None
+
+    @classmethod
+    def hook(cls, fn: Callable[..., Any]) -> Callable[..., Any]:
+        """Class-level decorator: wire ``fn`` to topics from its annotations.
+
+        Reads ``Annotated[T, Topic("name")]`` from the function signature.
+        Single topic: subscribes directly. Multiple topics: creates a
+        push-barrier that fires ``fn`` once all topics are fresh.
+
+        Usage::
+
+            class TrainObs(Observable):
+                logits = Eventful()
+                labels = Eventful()
+
+            @TrainObs.hook
+            def loss(
+                input: Annotated[Tensor, Topic("logits")],
+                target: Annotated[Tensor, Topic("labels")],
+            ): ...
+        """
+        topics = _extract_topics(fn)
+        if not topics:
+            raise TypeError(
+                f"{fn.__name__} has no Topic annotations"
+            )
+        if len(topics) == 1:
+            param, topic_name = next(iter(topics.items()))
+            eventful = _get_class_eventful(cls, topic_name)
+            eventful.hook(fn)
+        else:
+            _register_barrier(cls, fn, topics)
+        return fn
 
     def events(self) -> List[str]:
         """List of Eventful attribute names on this instance."""
@@ -861,7 +1065,7 @@ def _reporter_observe_methods(reporter_cls: type) -> ReporterMethods:
         return result
 
 
-def observe(
+def on(
     target_cls: type, event: str
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
     """Mark a Reporter method as a class-level subscriber to
@@ -881,6 +1085,9 @@ def observe(
         return fn
 
     return deco
+
+
+observe = on
 
 
 # =============================================================================

@@ -9,6 +9,14 @@ externally (logging, syslog, OpenTelemetry, ...).
 
 from __future__ import annotations
 
+from eventforge.annotations import (
+    Device,
+    Dtype,
+    SameDeviceAs,
+    Serialization,
+    Shape,
+    Topic,
+)
 from eventforge.executor import ExecutionMode, Executor
 from eventforge.observers import (
     BroadcastDispatcher,
@@ -28,6 +36,7 @@ from eventforge.observers import (
     RoundRobinDispatcher,
     TimingMeter,
     observe,
+    on,
 )
 from eventforge.queue import MessageQueue
 from eventforge.remote import RemoteQueue
@@ -95,7 +104,14 @@ __all__ = [
     "Eventful",
     "Dispatcher",
     "Node",
+    "on",
     "observe",
+    "Topic",
+    "Shape",
+    "Dtype",
+    "Device",
+    "SameDeviceAs",
+    "Serialization",
     # Dispatchers
     "BroadcastDispatcher",
     "RoundRobinDispatcher",

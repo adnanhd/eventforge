@@ -8,6 +8,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 
+from typing import Annotated
+
 from eventforge import (
     BroadcastDispatcher,
     ConcurrentDispatcher,
@@ -21,6 +23,7 @@ from eventforge import (
     Reporter,
     RoundRobinDispatcher,
     TimingMeter,
+    Topic,
     observe,
 )
 
@@ -437,3 +440,186 @@ class TestConcreteMeters:
         )
         m.on_success(ctx)
         assert m.stats["value"] == 0.42
+
+
+class TestEventfulSchema:
+    def test_fire_validates_dict_payload(self):
+        from pydantic import BaseModel
+
+        class Msg(BaseModel):
+            x: int
+            y: str
+
+        ch = Eventful(schema=Msg)
+        received = []
+        ch.on(lambda payload: received.append(payload))
+        ch.fire({"x": 1, "y": "hello"})
+        assert received == [{"x": 1, "y": "hello"}]
+
+    def test_fire_rejects_invalid_payload(self):
+        from pydantic import BaseModel, ValidationError
+
+        class Msg(BaseModel):
+            x: int
+
+        ch = Eventful(schema=Msg)
+        with pytest.raises(ValidationError):
+            ch.fire({"x": "not_an_int"})
+
+    def test_fire_validates_from_attributes(self):
+        from pydantic import BaseModel
+
+        class Msg(BaseModel):
+            x: int
+
+        class Obj:
+            def __init__(self):
+                self.x = 42
+
+        ch = Eventful(schema=Msg)
+        received = []
+        ch.on(lambda o: received.append(o))
+        ch.fire(Obj())
+        assert len(received) == 1
+
+    def test_serialize_returns_dict(self):
+        from pydantic import BaseModel
+
+        class Msg(BaseModel):
+            x: int
+            y: str = "default"
+
+        ch = Eventful(schema=Msg)
+        result = ch.serialize({"x": 5})
+        assert result == {"x": 5, "y": "default"}
+
+    def test_serialize_without_schema_raises(self):
+        ch = Eventful()
+        with pytest.raises(TypeError):
+            ch.serialize({"x": 1})
+
+    def test_no_schema_skips_validation(self):
+        ch = Eventful()
+        received = []
+        ch.on(lambda x: received.append(x))
+        ch.fire("anything")
+        assert received == ["anything"]
+
+    def test_schema_property(self):
+        from pydantic import BaseModel
+
+        class Msg(BaseModel):
+            x: int
+
+        ch = Eventful(schema=Msg)
+        assert ch.schema is Msg
+        assert Eventful().schema is None
+
+
+class TestEventfulHook:
+    def test_hook_decorator_subscribes_to_all_instances(self):
+        class MyObs(Observable):
+            started = Eventful()
+
+        received = []
+
+        @MyObs.started.hook
+        def on_start(*args):
+            received.append(args)
+
+        obs = MyObs()
+        obs.started.fire("hello")
+        assert len(received) == 1
+        assert received[0] == ("hello",)
+
+    def test_hook_without_class_attribute_raises(self):
+        ch = Eventful()
+        with pytest.raises(TypeError, match="class attribute"):
+            @ch.hook
+            def noop():
+                pass
+
+    def test_hook_fires_on_multiple_instances(self):
+        class MyObs(Observable):
+            done = Eventful()
+
+        count = []
+
+        @MyObs.done.hook
+        def on_done(*_):
+            count.append(1)
+
+        a = MyObs()
+        b = MyObs()
+        a.done.fire()
+        b.done.fire()
+        assert len(count) == 2
+
+
+class TestObservableHookDecorator:
+    def test_single_topic_from_annotation(self):
+        class Obs(Observable):
+            started = Eventful()
+
+        received = []
+
+        @Obs.hook
+        def on_start(ctx: Annotated[str, Topic("started")]):
+            received.append(ctx)
+
+        obs = Obs()
+        obs.started.fire("hello")
+        assert received == ["hello"]
+
+    def test_multi_topic_barrier(self):
+        class Obs(Observable):
+            logits = Eventful()
+            labels = Eventful()
+
+        received = []
+
+        @Obs.hook
+        def loss(
+            input: Annotated[str, Topic("logits")],
+            target: Annotated[str, Topic("labels")],
+        ):
+            received.append((input, target))
+
+        obs = Obs()
+        obs.logits.fire("pred")
+        assert received == []  # barrier not met yet
+        obs.labels.fire("true")
+        assert received == [("pred", "true")]
+
+    def test_barrier_resets_after_fire(self):
+        class Obs(Observable):
+            a = Eventful()
+            b = Eventful()
+
+        count = []
+
+        @Obs.hook
+        def fn(
+            x: Annotated[int, Topic("a")],
+            y: Annotated[int, Topic("b")],
+        ):
+            count.append((x, y))
+
+        obs = Obs()
+        obs.a.fire(1)
+        obs.b.fire(2)
+        assert count == [(1, 2)]
+        # barrier reset, need both again
+        obs.a.fire(3)
+        assert len(count) == 1
+        obs.b.fire(4)
+        assert count == [(1, 2), (3, 4)]
+
+    def test_no_topic_annotation_raises(self):
+        class Obs(Observable):
+            x = Eventful()
+
+        with pytest.raises(TypeError, match="no Topic"):
+            @Obs.hook
+            def fn(x: int):
+                pass
