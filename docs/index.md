@@ -60,7 +60,7 @@ result = process_data("hello")  # "HELLO"
 queue.publish("process.data", "world")
 
 # Check timing stats
-print(timing.stats)  # {'count': 2, 'avg': 0.001, ...}
+print(timing.stats)  # {'value': 0.001, 'count': 2.0}  (value = mean elapsed)
 
 # Parallel execution
 with Executor(mode=ExecutionMode.THREAD, max_workers=4) as executor:

@@ -300,7 +300,7 @@ result = process_data("hello")   # "HELLO"
 # Queue trigger -- same execution path, same observers.
 queue.publish("process.data", "world")
 
-print(timing.stats)              # {'count': 2, 'avg': ..., ...}
+print(timing.stats)              # {'value': ..., 'count': 2.0}
 ```
 
 To run logic remotely, define the function **on the server** (where it runs)
@@ -341,8 +341,8 @@ of its logic. Attach them via `@task(on_execute=[...])` or the standalone
 ```python
 from eventforge import task, TimingMeter, MetricsMeter, observe
 
-timing = TimingMeter(threshold=1.0)  # alert if > 1s
-metrics = MetricsMeter()
+timing = TimingMeter(threshold=1.0)                      # alert if > 1s
+metrics = MetricsMeter("result", extract=lambda ctx: ctx.result)
 
 @task(on_execute=[timing, metrics])
 def my_task(x):
@@ -351,8 +351,8 @@ def my_task(x):
 my_task(21)
 my_task(42)
 
-print(timing.stats)   # {'count': 2, 'avg': ..., 'min': ..., 'max': ...}
-print(metrics.stats)  # {'calls': 2, 'successes': 2, 'failures': 0}
+print(timing.stats)   # {'value': ..., 'count': 2.0}   (value = mean elapsed)
+print(metrics.stats)  # {'value': 63.0, 'count': 2.0}  (value = mean of 42, 84)
 
 # Or @observe on any plain function:
 @observe(timing, metrics)

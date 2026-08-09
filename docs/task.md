@@ -368,10 +368,10 @@ except ValueError:
 from eventforge import TimingMeter, MetricsMeter, MemoryMeter
 
 timing = TimingMeter(threshold=0.5)
-metrics = MetricsMeter()
+rows = MetricsMeter("rows", extract=lambda ctx: len(ctx.result))
 memory = MemoryMeter()
 
-@task(on_execute=[timing, metrics, memory])
+@task(on_execute=[timing, rows, memory])
 def analyzed_task(data):
     return process(data)
 
@@ -379,8 +379,8 @@ def analyzed_task(data):
 for item in large_dataset:
     analyzed_task(item)
 
-# View statistics
+# View statistics -- every Meter's stats is {'value', 'count'}
 print(f"Avg time: {timing.stats['value']:.3f}s")
-print(f"Success rate: {metrics.stats['success_rate']:.1%}")
-print(f"Peak memory: {memory.stats['max_peak'] / 1024 / 1024:.1f}MB")
+print(f"Avg rows: {rows.stats['value']:.1f}")
+print(f"Peak memory delta: {memory.stats['value'] / 1024 / 1024:.1f}MB")
 ```
