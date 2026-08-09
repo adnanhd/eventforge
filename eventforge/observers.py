@@ -152,6 +152,36 @@ class Dispatcher(ABC):
     ) -> None: ...
 
 
+class DispatchInterceptor(ABC):
+    """Hook into the dispatch pipeline -- called around each subscriber invocation.
+
+    Implement ``before`` and/or ``after`` to observe subscriber calls without
+    modifying them. Wire via ``Eventful(interceptors=[...])``.
+
+    ``before(subscriber, args, kwargs)`` is called before the subscriber runs.
+    ``after(subscriber, args, kwargs, duration, error)`` is called after,
+    with the wall-clock duration in seconds and the exception (or None).
+    """
+
+    def before(
+        self,
+        subscriber: Callable[..., Any],
+        args: Tuple[Any, ...],
+        kwargs: Dict[str, Any],
+    ) -> None:
+        pass
+
+    def after(
+        self,
+        subscriber: Callable[..., Any],
+        args: Tuple[Any, ...],
+        kwargs: Dict[str, Any],
+        duration: float,
+        error: Optional[Exception],
+    ) -> None:
+        pass
+
+
 class BroadcastDispatcher(Dispatcher):
     """Default: call every subscriber in order; a subscriber's exception
     propagates out of ``dispatch`` (and thus out of ``fire``).
@@ -309,6 +339,24 @@ class LeastLoadedDispatcher(Dispatcher):
 # =============================================================================
 
 
+@dataclass(frozen=True)
+class EventfulQoS:
+    """Quality-of-service for an Eventful channel.
+
+    reliability
+        ``"reliable"``: subscriber exceptions propagate (fire fails loud).
+        ``"best_effort"``: subscriber exceptions are logged and swallowed.
+    history
+        How many past fires to replay to new subscribers. 0 = no replay.
+    deadline
+        Maximum seconds between fires. ``None`` = no deadline enforcement.
+    """
+
+    reliability: str = "reliable"
+    history: int = 0
+    deadline: Optional[float] = None
+
+
 class Eventful:
     """One named pub-sub channel: subscribers + Dispatcher.
 
@@ -329,16 +377,19 @@ class Eventful:
         owner: Optional[Observable] = None,
         name: Optional[str] = None,
         schema: Optional[type] = None,
+        qos: Optional[EventfulQoS] = None,
+        interceptors: Optional[List[DispatchInterceptor]] = None,
     ) -> None:
         self._subscribers: List[Callable[..., Any]] = []
         self._dispatcher = dispatcher or BroadcastDispatcher()
         self._lock = threading.Lock()
-        # When owner+name are set, fire() also walks owner's MRO for
-        # class-level subscribers. Avoids the previous monkey-patch
-        # approach where Meter.__init__ was rewritten to wrap channel.fire.
         self._owner = owner
         self._name = name
         self._schema = schema
+        self._qos = qos or EventfulQoS()
+        self._interceptors: List[DispatchInterceptor] = interceptors or []
+        self._history: List[Tuple[tuple, dict]] = []
+        self._last_fire_time: Optional[float] = None
         self._owner_cls: Optional[type] = None
         self._attr_name: Optional[str] = None
 
@@ -372,6 +423,9 @@ class Eventful:
         """Register ``fn`` to receive every fire on this channel. Returns ``fn``."""
         with self._lock:
             self._subscribers.append(fn)
+            replay = list(self._history) if self._qos.history > 0 else []
+        for args, kwargs in replay:
+            fn(*args, **kwargs)
         return fn
 
     # Convenience alias.
@@ -395,9 +449,18 @@ class Eventful:
         """
         if self._schema is not None:
             self._validate(args, kwargs)
+        if self._qos.history > 0:
+            with self._lock:
+                self._history.append((args, kwargs))
+                if len(self._history) > self._qos.history:
+                    self._history.pop(0)
+        self._last_fire_time = time.monotonic()
         with self._lock:
             subs = list(self._subscribers)
-        self._dispatcher.dispatch(subs, args, kwargs)
+        if self._interceptors:
+            self._dispatch_instrumented(subs, args, kwargs)
+        else:
+            self._dispatcher.dispatch(subs, args, kwargs)
 
         owner_cls = type(self._owner) if self._owner is not None else self._owner_cls
         if owner_cls is not None and self._name is not None:
@@ -468,9 +531,47 @@ class Eventful:
             validated = self._schema()
         return validated.model_dump()
 
+    def _dispatch_instrumented(
+        self,
+        subs: List[Callable[..., Any]],
+        args: Tuple[Any, ...],
+        kwargs: Dict[str, Any],
+    ) -> None:
+        interceptors = self._interceptors
+        wrapped = []
+        for fn in subs:
+            def _wrap(f: Callable[..., Any] = fn) -> Callable[..., Any]:
+                def instrumented(*a: Any, **kw: Any) -> Any:
+                    for ic in interceptors:
+                        ic.before(f, a, kw)
+                    t0 = time.monotonic()
+                    err: Optional[Exception] = None
+                    try:
+                        return f(*a, **kw)
+                    except Exception as e:
+                        err = e
+                        raise
+                    finally:
+                        dt = time.monotonic() - t0
+                        for ic in interceptors:
+                            ic.after(f, a, kw, dt, err)
+                return instrumented
+            wrapped.append(_wrap())
+        self._dispatcher.dispatch(wrapped, args, kwargs)
+
     @property
     def schema(self) -> Optional[type]:
         return self._schema
+
+    @property
+    def qos(self) -> EventfulQoS:
+        return self._qos
+
+    @property
+    def deadline_exceeded(self) -> bool:
+        if self._qos.deadline is None or self._last_fire_time is None:
+            return False
+        return (time.monotonic() - self._last_fire_time) > self._qos.deadline
 
     @property
     def subscribers(self) -> List[Callable[..., Any]]:

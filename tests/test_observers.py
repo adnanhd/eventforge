@@ -623,3 +623,113 @@ class TestObservableHookDecorator:
             @Obs.hook
             def fn(x: int):
                 pass
+
+
+class TestEventfulQoS:
+    def test_history_replay_on_subscribe(self):
+        from eventforge.observers import EventfulQoS
+
+        ev = Eventful(qos=EventfulQoS(history=3))
+        ev.fire(1)
+        ev.fire(2)
+        ev.fire(3)
+        ev.fire(4)
+        received = []
+        ev.on(lambda v: received.append(v))
+        assert received == [2, 3, 4]
+
+    def test_no_history_no_replay(self):
+        ev = Eventful()
+        ev.fire(1)
+        received = []
+        ev.on(lambda v: received.append(v))
+        assert received == []
+
+    def test_deadline_exceeded(self):
+        from eventforge.observers import EventfulQoS
+
+        ev = Eventful(qos=EventfulQoS(deadline=0.01))
+        assert not ev.deadline_exceeded
+        ev.fire()
+        time.sleep(0.02)
+        assert ev.deadline_exceeded
+
+    def test_qos_property(self):
+        from eventforge.observers import EventfulQoS
+
+        qos = EventfulQoS(reliability="best_effort", history=5, deadline=1.0)
+        ev = Eventful(qos=qos)
+        assert ev.qos is qos
+        assert ev.qos.reliability == "best_effort"
+        assert ev.qos.history == 5
+
+
+class TestDispatchInterceptor:
+    def test_interceptor_before_after(self):
+        from eventforge.observers import DispatchInterceptor
+
+        log = []
+
+        class Spy(DispatchInterceptor):
+            def before(self, subscriber, args, kwargs):
+                log.append(("before", args))
+
+            def after(self, subscriber, args, kwargs, duration, error):
+                log.append(("after", duration > 0, error))
+
+        ev = Eventful(interceptors=[Spy()])
+        ev.on(lambda x: None)
+        ev.fire(42)
+        assert log[0] == ("before", (42,))
+        assert log[1][0] == "after"
+        assert log[1][1] is True
+        assert log[1][2] is None
+
+    def test_interceptor_captures_error(self):
+        from eventforge.observers import DispatchInterceptor
+
+        errors = []
+
+        class ErrSpy(DispatchInterceptor):
+            def after(self, subscriber, args, kwargs, duration, error):
+                errors.append(error)
+
+        ev = Eventful(interceptors=[ErrSpy()])
+        ev.on(lambda: (_ for _ in ()).throw(ValueError("boom")))
+
+        def bad():
+            raise ValueError("boom")
+
+        ev = Eventful(interceptors=[ErrSpy()])
+        ev.on(bad)
+        try:
+            ev.fire()
+        except ValueError:
+            pass
+        assert len(errors) == 1
+        assert str(errors[0]) == "boom"
+
+    def test_no_interceptors_no_overhead(self):
+        received = []
+        ev = Eventful()
+        ev.on(lambda x: received.append(x))
+        ev.fire(99)
+        assert received == [99]
+
+    def test_multiple_interceptors(self):
+        from eventforge.observers import DispatchInterceptor
+
+        order = []
+
+        class A(DispatchInterceptor):
+            def before(self, subscriber, args, kwargs):
+                order.append("A")
+
+        class B(DispatchInterceptor):
+            def before(self, subscriber, args, kwargs):
+                order.append("B")
+
+        ev = Eventful(interceptors=[A(), B()])
+        ev.on(lambda: None)
+        ev.fire()
+        assert order == ["A", "B"]
