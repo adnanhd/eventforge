@@ -18,14 +18,18 @@ single-process path bypasses all transport overhead.
 
 ## Installation
 
+The package is not on PyPI; install it from git or from a checkout
+(Python 3.8 or later):
+
 ```bash
-pip install eventforge
+pip install git+https://github.com/adnanhd/observer-pattern.git
+pip install -e '.[redis]'      # from a checkout, with an extra
 ```
 
-Core install pulls only `pydantic` + `typing-extensions`. The Memory and
-TCP transports are stdlib. Optional extras: `eventforge[redis]` and
-`eventforge[nats]` add the broker-backed transports; `eventforge[logfire]`
-adds Pydantic Logfire emission.
+Core install pulls only `pydantic` (+ `typing-extensions` before 3.10). The
+Memory and TCP transports are stdlib. Optional extras: `redis`, `nats` and
+`zenoh` add the broker-backed transports; `logfire` adds Pydantic Logfire
+emission; `dev` and `docs` add the test and docs tooling.
 
 ## Concepts
 
@@ -55,8 +59,8 @@ the network on a TCP transport. `@task` composes an `Executor` + an optional
 
 ## Transport Layer
 
-A `Transport` is the wire under a `MessageQueue`. Two ship in the core; two
-more are available behind optional extras:
+A `Transport` is the wire under a `MessageQueue`. Two ship in the core;
+three more are available behind optional extras:
 
 - `MemoryTransport` -- in-process, thread-safe, the default. Zero
   serialization, zero sockets.
@@ -70,10 +74,13 @@ more are available behind optional extras:
 - `NatsTransport` -- broker-backed pub/sub over NATS.
   `pip install eventforge[nats]`, then
   `from eventforge.transports.nats import NatsTransport`.
+- `ZenohTransport` -- pub/sub over Eclipse Zenoh (sync, no async bridge).
+  `pip install eventforge[zenoh]`, then
+  `from eventforge.transports.zenoh import ZenohTransport`.
 
-The two optional transports lazy-import their dependency, so a plain
-`import eventforge` never requires `redis` or `nats`. They serialize the same
-JSON wire as TCP.
+The optional transports are not imported by `eventforge.transports`, so a
+plain `import eventforge` never requires `redis`, `nats` or `zenoh`. They
+serialize the same JSON wire as TCP.
 
 All transports implement one small ABC, so they are interchangeable under
 `MessageQueue`, `RPCServer`, and `RPCClient`:
@@ -108,7 +115,7 @@ from eventforge.transports.redis import RedisTransport
 brokered = MessageQueue(transport=RedisTransport(host="localhost", port=6379))
 ```
 
-The `RedisTransport` and `NatsTransport` above are exactly this pattern; the
+The Redis, NATS and Zenoh transports are exactly this pattern; the
 ABC is small enough that adding another (Kafka, ZeroMQ, ...) is just those six
 methods -- nothing above the transport needs to know.
 
@@ -145,9 +152,35 @@ response = queue.request("math.add", {"a": 10, "b": 20}, timeout=5.0)
 print(response.payload)  # 30
 ```
 
-Topic strings support `*` (one segment) and `**` (any number of segments)
-patterns. The same queue works across processes by swapping in a TCP
-transport (see [Transport Layer](#transport-layer)).
+On `MemoryTransport` a subscribed topic may contain `**`, which matches any
+number of segments (`events.**` gets `events.user` and `events.user.login`);
+a single `*` currently matches nothing there. The same queue works across
+processes by swapping in a TCP transport (see
+[Transport Layer](#transport-layer)).
+
+### WorkQueue (local, competing consumers)
+
+`WorkQueue` is a `MessageQueue` that also hands each enqueued message to
+exactly one consumer, with ack / nack, a visibility timeout that requeues
+unacked messages, retries, a `{topic}.dead_letter` topic after
+`max_retries`, and `QueueFullError` backpressure. It is in-process only.
+
+```python
+from eventforge import WorkQueue
+
+wq = WorkQueue(max_retries=3, default_visibility_timeout=30.0)
+wq.enqueue("jobs", {"n": 1})
+wq.enqueue("jobs", {"n": 2})
+
+msg = wq.dequeue("jobs", timeout=1.0)        # pull one message
+print(msg.payload)                            # {'n': 1}
+wq.ack(msg.headers["_wq_delivery_id"])        # nack() requeues or dead-letters
+
+# push: consumers in one group share the topic round-robin
+wq.consume("jobs", lambda m: wq.ack(m.headers["_wq_delivery_id"]))
+print(wq.pending_count("jobs"))               # 0
+wq.close()
+```
 
 ### RemoteQueue (push-only switchboard across nodes)
 
@@ -335,11 +368,13 @@ handler keeps its observers running around the on-server execution.
 ## Observers
 
 Observers are cross-cutting: they measure or log a task without being part
-of its logic. Attach them via `@task(on_execute=[...])` or the standalone
-`@observe(...)` decorator.
+of its logic. Meters attach to a task via `@task(on_execute=[...])`; a
+`Reporter` subscribes to the meters' emissions with `@on(MeterCls, "event")`
+(`observe` is an alias of `on`; it marks a Reporter method and does not wrap
+a plain function).
 
 ```python
-from eventforge import task, TimingMeter, MetricsMeter, observe
+from eventforge import task, Meter, Reporter, TimingMeter, MetricsMeter, on
 
 timing = TimingMeter(threshold=1.0)                      # alert if > 1s
 metrics = MetricsMeter("result", extract=lambda ctx: ctx.result)
@@ -354,10 +389,21 @@ my_task(42)
 print(timing.stats)   # {'value': ..., 'count': 2.0}   (value = mean elapsed)
 print(metrics.stats)  # {'value': 63.0, 'count': 2.0}  (value = mean of 42, 84)
 
-# Or @observe on any plain function:
-@observe(timing, metrics)
-def simple_function(x):
-    return x + 1
+class Totals(Reporter):
+    """Sum every measurement any Meter emits."""
+
+    def __init__(self):
+        self.total = 0.0
+        super().__init__()          # wires the @on methods
+
+    @on(Meter, "measurement")
+    def add(self, meter, value, ctx):
+        if value is not None:
+            self.total += value
+
+totals = Totals()
+my_task(1)
+print(totals.total)   # elapsed time of the call + its result (2)
 ```
 
 Built-in observers:
@@ -374,6 +420,13 @@ Built-in observers:
 The core primitive underneath is `Observable` / `Eventful` / `Dispatcher`
 (`BroadcastDispatcher`, `RoundRobinDispatcher`, `ConcurrentDispatcher`,
 `LeastLoadedDispatcher`) plus `Node` -- see [docs/observers.md](docs/observers.md).
+An `Eventful` channel also takes a pydantic `schema` checked on `fire()`,
+`DispatchInterceptor`s called before and after each subscriber, and an
+`EventfulQoS` (reliable or best-effort delivery, replay of the last N fires
+to new subscribers, a deadline between fires). In `eventforge.annotations`,
+`Topic` binds an `Annotated` parameter to a topic for `Observable.hook`;
+`Shape`, `Dtype`, `Device`, `SameDeviceAs` and `Serialization` are metadata
+markers that no eventforge code reads yet.
 
 ## Deployment
 
@@ -510,6 +563,27 @@ my_task(21)               # direct call -> result
 my_task.state            # SharedState across invocations
 my_task.pool.stats       # TaskPool stats when max_instances is set
 ```
+
+## Examples
+
+`examples/` holds runnable scripts: `01_executor_basics.py`,
+`02_message_queue.py`, `03_observers.py`, `06_registry_integration.py`
+(needs registry-pattern), `07_distributed_workers.py` (local worker
+processes over TCP), `08_jvp_forward_mode_ad.py`, `09_dp_top_down.py`.
+`04_task_decorator.py` and `05_full_example.py` call `MetricsMeter()`
+without its required `name` and `extract` arguments and stop with a
+`TypeError`.
+
+## Tests
+
+```bash
+pip install -e '.[dev]'
+pytest
+```
+
+The Redis tests use `fakeredis`; the NATS tests skip unless a server
+listens on `nats://localhost:4222`. `make lint` and `make type-check` run
+ruff and mypy.
 
 ## License
 
