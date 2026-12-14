@@ -117,8 +117,9 @@ venv.bak/
 # Rope project settings
 .ropeproject
 
-# mkdocs documentation
-/site
+# mkdocs documentation; site/observer-pattern/ is the page make docs writes
+/site/*
+!/site/observer-pattern/
 
 # mypy
 .mypy_cache/

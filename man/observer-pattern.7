@@ -1,0 +1,219 @@
+'\" t
+.TH "observer\-pattern" "7" "" "observer\-pattern 0.1.0" "Miscellaneous Information Manual"
+.SH NAME
+observer\-pattern \- eventforge, message\-driven task execution with
+pub\-sub, executors and RPC
+.SH SYNOPSIS
+.IP
+.EX
+from eventforge import MessageQueue, WorkQueue, Executor, ExecutionMode
+from eventforge import RPCServer, RPCClient, task
+
+python \-m eventforge.worker \-\-import MODULE \-\-service NAME \-\-port PORT
+.EE
+.SH DESCRIPTION
+The repository observer\-pattern holds the Python package
+\f[CR]eventforge\f[R], the execution and dispatch layer of the pair with
+registry\-pattern: registry\-pattern builds JSON\-safe envelopes from
+domain objects, and eventforge ships them across threads, processes or
+the network and runs the work at the other end.
+It also works alone as an in\-process task runner, which bypasses all
+transport overhead.
+The core needs Python 3.8 or later and pydantic, and with it no broker.
+.PP
+The model is two choices.
+One is the kind of exchange, pub\-sub with no return value, or
+request\-reply with one.
+The other is where the other side lives, in this process or in another.
+.RS
+.PP
+.TS
+tab(@);
+l l l.
+T{
+\(rs
+T}@T{
+local
+T}@T{
+remote
+T}
+_
+T{
+pub\-sub
+T}@T{
+\f[CR]MessageQueue\f[R]
+T}@T{
+\f[CR]RemoteQueue\f[R]
+T}
+T{
+request\-reply
+T}@T{
+\f[CR]Executor\f[R]
+T}@T{
+\f[CR]RPCServer\f[R] and \f[CR]RPCClient\f[R]
+T}
+.TE
+.RE
+.PP
+A \f[CR]Transport\f[R] is where local or remote lives: the same
+\f[CR]MessageQueue\f[R] runs in this process on
+\f[CR]MemoryTransport\f[R], or across a network on a TCP transport.
+\f[CR]\(attask\f[R] composes an \f[CR]Executor\f[R], an optional
+\f[CR]MessageQueue\f[R] and observers into one decorated callable.
+.SH USAGE
+Publish and subscribe on a topic, and ask a question over the same
+queue:
+.IP
+.EX
+from eventforge import MessageQueue
+
+queue = MessageQueue()
+
+\(atqueue.on(\(dqevents.user\(dq)
+def handle_event(message):
+    print(f\(dqReceived: {message.topic} \-> {message.payload}\(dq)
+
+queue.publish(\(dqevents.user\(dq, {\(dqaction\(dq: \(dqlogin\(dq, \(dquser\(dq: \(dqalice\(dq})
+# Received: events.user \-> {\(aqaction\(aq: \(aqlogin\(aq, \(aquser\(aq: \(aqalice\(aq}
+
+\(atqueue.on(\(dqmath.add\(dq)
+def add_handler(message):
+    queue.reply(message, message.payload[\(dqa\(dq] + message.payload[\(dqb\(dq])
+
+print(queue.request(\(dqmath.add\(dq, {\(dqa\(dq: 10, \(dqb\(dq: 20}, timeout=5.0).payload)    # 30
+.EE
+.PP
+On \f[CR]MemoryTransport\f[R] a topic may hold \f[CR]**\f[R], which
+matches any number of segments; a single \f[CR]*\f[R] matches nothing
+there.
+.PP
+Run a callable in a thread pool and fetch its result by id:
+.IP
+.EX
+from eventforge import Executor, ExecutionMode
+
+def heavy_task(n):
+    return sum(range(n))
+
+with Executor(mode=ExecutionMode.THREAD, max_workers=4) as executor:
+    task_id = executor.submit(heavy_task, 1_000_000)
+    print(executor.result(task_id).value)       # 499999500000
+.EE
+.PP
+\f[CR]ExecutionMode\f[R] is \f[CR]SEQUENTIAL\f[R] (inline, the default),
+\f[CR]THREAD\f[R] (for I/O) or \f[CR]PROCESS\f[R] (for CPU\-bound work).
+A \f[CR]TaskResult\f[R] has \f[CR]value\f[R], \f[CR]error\f[R],
+\f[CR]status\f[R] and \f[CR]execution_time\f[R].
+.PP
+Call a method by name, over a queue:
+.IP
+.EX
+from eventforge import RPCServer, RPCClient
+
+server = RPCServer(queue, service_name=\(dqcalculator\(dq)
+
+\(atserver.register()
+def add(a: int, b: int) \-> int:
+    return a + b
+
+server.serve(blocking=False)
+print(RPCClient(queue, service_name=\(dqcalculator\(dq).call(\(dqadd\(dq, 10, 20))    # 30
+server.stop()
+.EE
+.PP
+Over a TCP\-backed queue the same call reaches another process or
+machine.
+\f[CR]RoundRobinRPCClient\f[R] spreads calls over a pool of clients, and
+\f[CR]with_retry\f[R] adds retries with exponential backoff.
+.SH QUEUES
+.PD 0
+.TP 14n
+\f[B]\f[CB]MessageQueue\f[B]\f[R]
+Topic\-keyed pub\-sub over one transport, with \f[CR]on\f[R] or
+\f[CR]subscribe\f[R], \f[CR]publish\f[R], and \f[CR]request\f[R] and
+\f[CR]reply\f[R].
+.TP 14n
+\f[B]\f[CB]WorkQueue\f[B]\f[R]
+A \f[CR]MessageQueue\f[R] that hands each enqueued message to one
+consumer, with ack and nack, a visibility timeout that requeues what is
+not acked, retries, a \f[CR]TOPIC.dead_letter\f[R] topic after
+\f[CR]max_retries\f[R], and \f[CR]QueueFullError\f[R] backpressure.
+It is in\-process only.
+.TP 14n
+\f[B]\f[CB]RemoteQueue\f[B]\f[R]
+A push\-only switchboard across nodes: a node that only sends needs no
+queue of its own.
+.PD
+.SH TRANSPORTS
+.PD 0
+.TP
+\f[B]\f[CB]MemoryTransport\f[B]\f[R]
+In\-process and thread\-safe, the default, with no serialization and no
+sockets.
+.TP
+\f[B]\f[CB]TCPServerTransport(host, port)\f[B]\f[R] and \f[B]\f[CB]TCPClientTransport(host, port)\f[B]\f[R]
+Length\-prefixed JSON over TCP, a 4\-byte big\-endian length and then
+the JSON.
+The server is \f[CR]start()\f[R] ed and the client \f[CR]connect()\f[R]
+ed.
+There is no authentication and no TLS, so use it on a trusted network.
+.TP
+\f[B]\f[CB]RedisTransport\f[B]\f[R], \f[B]\f[CB]NatsTransport\f[B]\f[R], \f[B]\f[CB]ZenohTransport\f[B]\f[R]
+Broker\-backed pub\-sub, imported from
+\f[CR]eventforge.transports.redis\f[R], \f[CR].nats\f[R] and
+\f[CR].zenoh\f[R] and installed with the extras \f[CR]redis\f[R],
+\f[CR]nats\f[R] and \f[CR]zenoh\f[R].
+A plain \f[CR]import eventforge\f[R] never needs them.
+.PD
+.PP
+A transport implements \f[CR]send\f[R], \f[CR]receive\f[R],
+\f[CR]receive_async\f[R], \f[CR]subscribe\f[R], \f[CR]unsubscribe\f[R]
+and \f[CR]close\f[R].
+.SH COMMAND
+.PD 0
+.TP
+\f[B]python \-m eventforge.worker \-\-import\f[R] \f[I]MODULE\f[R] \f[B]\-\-service\f[R] \f[I]NAME\f[R] \f[B]\-\-port\f[R] \f[I]PORT\f[R]
+Runs a worker: it imports \f[I]MODULE\f[R], which defines a non\-empty
+\f[CR]HANDLERS\f[R] dictionary of names and callables and may define
+\f[CR]SERVICE_NAME\f[R], binds a TCP server on \f[I]PORT\f[R], builds
+the queue and the \f[CR]RPCServer\f[R], and registers every handler.
+A demander connects with \f[CR]RPCClient\f[R] or
+\f[CR]RoundRobinRPCClient\f[R] over the same service name.
+.PD
+.PP
+The pool is for a trusted network and is no durable job queue: the
+demander needs every server address, there is no broker and no
+discovery, and \f[CR]WorkQueue\f[R] does not cross containers.
+.SH INSTALLATION
+.IP
+.EX
+pip install .                  # from a checkout of the repository
+pip install \-e \(aq.[redis]\(aq      # the same, editable and with an extra
+.EE
+.PP
+The extras are \f[CR]redis\f[R], \f[CR]nats\f[R], \f[CR]zenoh\f[R],
+\f[CR]logfire\f[R], \f[CR]dev\f[R] and \f[CR]docs\f[R].
+The package is not on PyPI.
+.SH EXIT STATUS
+\f[CR]eventforge.worker\f[R] runs until it is stopped.
+The library itself has no exit status.
+.SH DEVELOPMENT
+.IP
+.EX
+make test       # pytest on tests/, the page test included
+make docs       # write man/observer\-pattern.7 and site/observer\-pattern/index.html from docs/observer\-pattern.rst
+make install    # man/observer\-pattern.7 into PREFIX/share/man/man7, PREFIX being \(ti/.local unless given
+make sphinx     # the Sphinx pages of docs/ into docs/_build
+.EE
+.PP
+docs/observer\-pattern.rst is the one source of the man page and the
+site page; pandoc renders both with docs/man.lua and docs/template.html,
+and docs/conf.py leaves it out of the Sphinx project.
+The Redis tests use \f[CR]fakeredis\f[R], and the NATS tests are skipped
+unless a server listens on \f[CR]nats://localhost:4222\f[R].
+A test fails when a committed page differs from what
+\f[CR]make docs\f[R] would write.
+observer\-pattern is a library, so it has no binary of its own and no
+completions.
+.SH SEE ALSO
+registry\-pattern(7)

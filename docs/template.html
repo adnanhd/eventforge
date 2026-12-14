@@ -1,0 +1,37 @@
+$-- The pandoc template of the HTML page that make docs writes from the RST source: one file, no script, nothing fetched.
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>$title/lowercase$($section$)</title>
+<style>
+:root { --text: #222; --page: #fdfdfd; --dim: #666; --box: #f2f2f2; --rule: #ddd; }
+@media (prefers-color-scheme: dark) {
+  :root { --text: #ddd; --page: #181a1b; --dim: #999; --box: #232527; --rule: #3a3d40; }
+}
+html { background: var(--page); color: var(--text); }
+body { max-width: 46rem; margin: 0 auto; padding: 1rem 1rem 3rem; font: 1rem/1.5 system-ui, sans-serif; overflow-wrap: break-word; }
+header, footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; color: var(--dim); font-size: .875rem; }
+header { padding-bottom: .5rem; border-bottom: 1px solid var(--rule); }
+footer { margin-top: 3rem; padding-top: .5rem; border-top: 1px solid var(--rule); }
+header h1 { margin: 0; font: inherit; }
+h2 { margin: 2rem 0 .5rem; font-size: 1rem; letter-spacing: .05em; }
+h3 { margin: 1.5rem 0 .25rem; font-size: 1rem; }
+p { margin: .5rem 0; }
+dt { margin-top: .75rem; }
+dd { margin: 0 0 0 2rem; }
+dd p { margin: .125rem 0; }
+code, pre { font-family: ui-monospace, monospace; font-size: .875rem; }
+pre { padding: .75rem 1rem; overflow-x: auto; background: var(--box); line-height: 1.4; }
+</style>
+</head>
+<body>
+<header><h1>$title$($section$)</h1><span>$header/nowrap$</span><span>$title$($section$)</span></header>
+<main>
+$body$
+</main>
+<footer><span>$footer$</span><span>$date$</span><span>$title$($section$)</span></footer>
+</body>
+</html>

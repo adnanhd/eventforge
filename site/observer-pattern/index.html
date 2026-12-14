@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>observer-pattern(7)</title>
+<style>
+:root { --text: #222; --page: #fdfdfd; --dim: #666; --box: #f2f2f2; --rule: #ddd; }
+@media (prefers-color-scheme: dark) {
+  :root { --text: #ddd; --page: #181a1b; --dim: #999; --box: #232527; --rule: #3a3d40; }
+}
+html { background: var(--page); color: var(--text); }
+body { max-width: 46rem; margin: 0 auto; padding: 1rem 1rem 3rem; font: 1rem/1.5 system-ui, sans-serif; overflow-wrap: break-word; }
+header, footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; color: var(--dim); font-size: .875rem; }
+header { padding-bottom: .5rem; border-bottom: 1px solid var(--rule); }
+footer { margin-top: 3rem; padding-top: .5rem; border-top: 1px solid var(--rule); }
+header h1 { margin: 0; font: inherit; }
+h2 { margin: 2rem 0 .5rem; font-size: 1rem; letter-spacing: .05em; }
+h3 { margin: 1.5rem 0 .25rem; font-size: 1rem; }
+p { margin: .5rem 0; }
+dt { margin-top: .75rem; }
+dd { margin: 0 0 0 2rem; }
+dd p { margin: .125rem 0; }
+code, pre { font-family: ui-monospace, monospace; font-size: .875rem; }
+pre { padding: .75rem 1rem; overflow-x: auto; background: var(--box); line-height: 1.4; }
+</style>
+</head>
+<body>
+<header><h1>observer-pattern(7)</h1><span>Miscellaneous Information Manual</span><span>observer-pattern(7)</span></header>
+<main>
+<h2 id="name">NAME</h2>
+<p>observer-pattern - eventforge, message-driven task execution with
+pub-sub, executors and RPC</p>
+<h2 id="synopsis">SYNOPSIS</h2>
+<pre><code>from eventforge import MessageQueue, WorkQueue, Executor, ExecutionMode
+from eventforge import RPCServer, RPCClient, task
+
+python -m eventforge.worker --import MODULE --service NAME --port PORT</code></pre>
+<h2 id="description">DESCRIPTION</h2>
+<p>The repository observer-pattern holds the Python package
+<code>eventforge</code>, the execution and dispatch layer of the pair
+with registry-pattern: registry-pattern builds JSON-safe envelopes from
+domain objects, and eventforge ships them across threads, processes or
+the network and runs the work at the other end. It also works alone as
+an in-process task runner, which bypasses all transport overhead. The
+core needs Python 3.8 or later and pydantic, and with it no broker.</p>
+<p>The model is two choices. One is the kind of exchange, pub-sub with
+no return value, or request-reply with one. The other is where the other
+side lives, in this process or in another.</p>
+<blockquote>
+<table>
+<thead>
+<tr>
+<th>\</th>
+<th>local</th>
+<th>remote</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>pub-sub</td>
+<td><code>MessageQueue</code></td>
+<td><code>RemoteQueue</code></td>
+</tr>
+<tr>
+<td>request-reply</td>
+<td><code>Executor</code></td>
+<td><code>RPCServer</code> and <code>RPCClient</code></td>
+</tr>
+</tbody>
+</table>
+</blockquote>
+<p>A <code>Transport</code> is where local or remote lives: the same
+<code>MessageQueue</code> runs in this process on
+<code>MemoryTransport</code>, or across a network on a TCP transport.
+<code>@task</code> composes an <code>Executor</code>, an optional
+<code>MessageQueue</code> and observers into one decorated callable.</p>
+<h2 id="usage">USAGE</h2>
+<p>Publish and subscribe on a topic, and ask a question over the same
+queue:</p>
+<pre><code>from eventforge import MessageQueue
+
+queue = MessageQueue()
+
+@queue.on(&quot;events.user&quot;)
+def handle_event(message):
+    print(f&quot;Received: {message.topic} -&gt; {message.payload}&quot;)
+
+queue.publish(&quot;events.user&quot;, {&quot;action&quot;: &quot;login&quot;, &quot;user&quot;: &quot;alice&quot;})
+# Received: events.user -&gt; {&#39;action&#39;: &#39;login&#39;, &#39;user&#39;: &#39;alice&#39;}
+
+@queue.on(&quot;math.add&quot;)
+def add_handler(message):
+    queue.reply(message, message.payload[&quot;a&quot;] + message.payload[&quot;b&quot;])
+
+print(queue.request(&quot;math.add&quot;, {&quot;a&quot;: 10, &quot;b&quot;: 20}, timeout=5.0).payload)    # 30</code></pre>
+<p>On <code>MemoryTransport</code> a topic may hold <code>**</code>,
+which matches any number of segments; a single <code>*</code> matches
+nothing there.</p>
+<p>Run a callable in a thread pool and fetch its result by id:</p>
+<pre><code>from eventforge import Executor, ExecutionMode
+
+def heavy_task(n):
+    return sum(range(n))
+
+with Executor(mode=ExecutionMode.THREAD, max_workers=4) as executor:
+    task_id = executor.submit(heavy_task, 1_000_000)
+    print(executor.result(task_id).value)       # 499999500000</code></pre>
+<p><code>ExecutionMode</code> is <code>SEQUENTIAL</code> (inline, the
+default), <code>THREAD</code> (for I/O) or <code>PROCESS</code> (for
+CPU-bound work). A <code>TaskResult</code> has <code>value</code>,
+<code>error</code>, <code>status</code> and
+<code>execution_time</code>.</p>
+<p>Call a method by name, over a queue:</p>
+<pre><code>from eventforge import RPCServer, RPCClient
+
+server = RPCServer(queue, service_name=&quot;calculator&quot;)
+
+@server.register()
+def add(a: int, b: int) -&gt; int:
+    return a + b
+
+server.serve(blocking=False)
+print(RPCClient(queue, service_name=&quot;calculator&quot;).call(&quot;add&quot;, 10, 20))    # 30
+server.stop()</code></pre>
+<p>Over a TCP-backed queue the same call reaches another process or
+machine. <code>RoundRobinRPCClient</code> spreads calls over a pool of
+clients, and <code>with_retry</code> adds retries with exponential
+backoff.</p>
+<h2 id="queues">QUEUES</h2>
+<dl>
+<dt><code>MessageQueue</code></dt>
+<dd>
+<p>Topic-keyed pub-sub over one transport, with <code>on</code> or
+<code>subscribe</code>, <code>publish</code>, and <code>request</code>
+and <code>reply</code>.</p>
+</dd>
+<dt><code>WorkQueue</code></dt>
+<dd>
+<p>A <code>MessageQueue</code> that hands each enqueued message to one
+consumer, with ack and nack, a visibility timeout that requeues what is
+not acked, retries, a <code>TOPIC.dead_letter</code> topic after
+<code>max_retries</code>, and <code>QueueFullError</code> backpressure.
+It is in-process only.</p>
+</dd>
+<dt><code>RemoteQueue</code></dt>
+<dd>
+<p>A push-only switchboard across nodes: a node that only sends needs no
+queue of its own.</p>
+</dd>
+</dl>
+<h2 id="transports">TRANSPORTS</h2>
+<dl>
+<dt><code>MemoryTransport</code></dt>
+<dd>
+<p>In-process and thread-safe, the default, with no serialization and no
+sockets.</p>
+</dd>
+<dt><code>TCPServerTransport(host, port)</code> and
+<code>TCPClientTransport(host, port)</code></dt>
+<dd>
+<p>Length-prefixed JSON over TCP, a 4-byte big-endian length and then
+the JSON. The server is <code>start()</code> ed and the client
+<code>connect()</code> ed. There is no authentication and no TLS, so use
+it on a trusted network.</p>
+</dd>
+<dt><code>RedisTransport</code>, <code>NatsTransport</code>,
+<code>ZenohTransport</code></dt>
+<dd>
+<p>Broker-backed pub-sub, imported from
+<code>eventforge.transports.redis</code>, <code>.nats</code> and
+<code>.zenoh</code> and installed with the extras <code>redis</code>,
+<code>nats</code> and <code>zenoh</code>. A plain
+<code>import eventforge</code> never needs them.</p>
+</dd>
+</dl>
+<p>A transport implements <code>send</code>, <code>receive</code>,
+<code>receive_async</code>, <code>subscribe</code>,
+<code>unsubscribe</code> and <code>close</code>.</p>
+<h2 id="command">COMMAND</h2>
+<dl>
+<dt><strong>python -m eventforge.worker --import</strong>
+<em>MODULE</em> <strong>--service</strong> <em>NAME</em>
+<strong>--port</strong> <em>PORT</em></dt>
+<dd>
+<p>Runs a worker: it imports <em>MODULE</em>, which defines a non-empty
+<code>HANDLERS</code> dictionary of names and callables and may define
+<code>SERVICE_NAME</code>, binds a TCP server on <em>PORT</em>, builds
+the queue and the <code>RPCServer</code>, and registers every handler. A
+demander connects with <code>RPCClient</code> or
+<code>RoundRobinRPCClient</code> over the same service name.</p>
+</dd>
+</dl>
+<p>The pool is for a trusted network and is no durable job queue: the
+demander needs every server address, there is no broker and no
+discovery, and <code>WorkQueue</code> does not cross containers.</p>
+<h2 id="installation">INSTALLATION</h2>
+<pre><code>pip install .                  # from a checkout of the repository
+pip install -e &#39;.[redis]&#39;      # the same, editable and with an extra</code></pre>
+<p>The extras are <code>redis</code>, <code>nats</code>,
+<code>zenoh</code>, <code>logfire</code>, <code>dev</code> and
+<code>docs</code>. The package is not on PyPI.</p>
+<h2 id="exit-status">EXIT STATUS</h2>
+<p><code>eventforge.worker</code> runs until it is stopped. The library
+itself has no exit status.</p>
+<h2 id="development">DEVELOPMENT</h2>
+<pre><code>make test       # pytest on tests/, the page test included
+make docs       # write man/observer-pattern.7 and site/observer-pattern/index.html from docs/observer-pattern.rst
+make install    # man/observer-pattern.7 into PREFIX/share/man/man7, PREFIX being ~/.local unless given
+make sphinx     # the Sphinx pages of docs/ into docs/_build</code></pre>
+<p>docs/observer-pattern.rst is the one source of the man page and the
+site page; pandoc renders both with docs/man.lua and docs/template.html,
+and docs/conf.py leaves it out of the Sphinx project. The Redis tests
+use <code>fakeredis</code>, and the NATS tests are skipped unless a
+server listens on <code>nats://localhost:4222</code>. A test fails when
+a committed page differs from what <code>make docs</code> would write.
+observer-pattern is a library, so it has no binary of its own and no
+completions.</p>
+<h2 id="see-also">SEE ALSO</h2>
+<p>registry-pattern(7)</p>
+</main>
+<footer><span>observer-pattern
+0.1.0</span><span></span><span>observer-pattern(7)</span></footer>
+</body>
+</html>

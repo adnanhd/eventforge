@@ -1,8 +1,17 @@
-.PHONY: help install install-dev test test-cov lint format type-check clean build upload docs
+# python writes no bytecode into the checkout, so make docs and make test leave the tree clean
+export PYTHONDONTWRITEBYTECODE = 1
+
+PREFIX ?= $(HOME)/.local
+MAN7DIR ?= $(PREFIX)/share/man/man7
+# The recipes read these paths from the environment, so a path is never part of a command's text
+export PREFIX MAN7DIR
+
+.PHONY: help install install-package install-dev test test-cov lint format type-check clean build upload docs sphinx
 
 help:
 	@echo "make targets:"
-	@echo "  install      pip-install the package"
+	@echo "  install      install man/observer-pattern.7 into PREFIX/share/man/man7"
+	@echo "  install-package  pip-install the package"
 	@echo "  install-dev  pip-install with [dev] extras"
 	@echo "  test         pytest"
 	@echo "  test-cov     pytest + coverage report"
@@ -12,9 +21,15 @@ help:
 	@echo "  clean        remove build artefacts"
 	@echo "  build        build sdist + wheel"
 	@echo "  upload       twine upload dist/*"
-	@echo "  docs         build sphinx docs"
+	@echo "  docs         write man/observer-pattern.7 and site/observer-pattern/index.html"
+	@echo "  sphinx       build sphinx docs"
 
-install:
+# A library has no binary and no completions: its man page, section 7, is all that is installed.
+install: man/observer-pattern.7
+	install -Dm644 man/observer-pattern.7 "$$MAN7DIR/observer-pattern.7"
+	! command -v makewhatis >/dev/null || makewhatis "$$PREFIX/share/man"
+
+install-package:
 	pip install -e .
 
 install-dev:
@@ -53,7 +68,12 @@ build: clean
 upload: build
 	python -m twine upload dist/*
 
+# Writes man/observer-pattern.7 and site/observer-pattern/index.html; pandoc renders both from
+# docs/observer-pattern.rst.
 docs:
+	OBSERVER_PATTERN_WRITE_DOCS=1 python3 -m pytest -q tests/test_pages.py
+
+sphinx:
 	cd docs && make html
 
 check-all: format type-check lint test-cov
