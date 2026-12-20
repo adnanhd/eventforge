@@ -68,10 +68,10 @@ docs = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/adnanhd/eventforge"
-Repository = "https://github.com/adnanhd/eventforge"
-Issues = "https://github.com/adnanhd/eventforge/issues"
-Changelog = "https://github.com/adnanhd/eventforge/blob/main/CHANGELOG.md"
+Homepage = "https://github.com/adnanhd/observer-pattern"
+Repository = "https://github.com/adnanhd/observer-pattern"
+Issues = "https://github.com/adnanhd/observer-pattern/issues"
+Changelog = "https://github.com/adnanhd/observer-pattern/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["."]
