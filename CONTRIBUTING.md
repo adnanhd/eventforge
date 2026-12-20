@@ -7,8 +7,8 @@ bug reports, and small PRs are all welcome.
 ## Quick start
 
 ```bash
-git clone https://github.com/adnanhd/eventforge
-cd eventforge
+git clone https://github.com/adnanhd/observer-pattern
+cd observer-pattern
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev,logfire]"
 pytest tests/ -q
