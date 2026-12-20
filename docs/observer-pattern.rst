@@ -22,12 +22,12 @@ DESCRIPTION
 ===========
 
 The repository observer-pattern holds the Python package ``eventforge``, the execution and dispatch layer of the pair
-with registry-pattern: registry-pattern builds JSON-safe envelopes from domain objects, and eventforge ships them across
+with registry-pattern, which builds JSON-safe envelopes from domain objects, while eventforge ships them across
 threads, processes or the network and runs the work at the other end.
 It also works alone as an in-process task runner, which bypasses all transport overhead.
 The core needs Python 3.8 or later and pydantic, and with it no broker.
 
-The model is two choices.
+The design has two choices.
 One is the kind of exchange, pub-sub with no return value, or request-reply with one.
 The other is where the other side lives, in this process or in another.
 
@@ -38,7 +38,7 @@ The other is where the other side lives, in this process or in another.
    request-reply  ``Executor``         ``RPCServer`` and ``RPCClient``
    ============== ==================== ================================
 
-A ``Transport`` is where local or remote lives: the same ``MessageQueue`` runs in this process on ``MemoryTransport``,
+A ``Transport`` is where local or remote lives, so the same ``MessageQueue`` runs in this process on ``MemoryTransport``,
 or across a network on a TCP transport.
 ``@task`` composes an ``Executor``, an optional ``MessageQueue`` and observers into one decorated callable.
 
@@ -141,7 +141,7 @@ COMMAND
    every handler.
    A demander connects with ``RPCClient`` or ``RoundRobinRPCClient`` over the same service name.
 
-The pool is for a trusted network and is no durable job queue: the demander needs every server address, there is no
+The pool is for a trusted network and is no durable job queue, since the demander needs every server address, there is no
 broker and no discovery, and ``WorkQueue`` does not cross containers.
 
 INSTALLATION

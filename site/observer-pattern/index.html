@@ -40,12 +40,12 @@ python -m eventforge.worker --import MODULE --service NAME --port PORT</code></p
 <h2 id="description">DESCRIPTION</h2>
 <p>The repository observer-pattern holds the Python package
 <code>eventforge</code>, the execution and dispatch layer of the pair
-with registry-pattern: registry-pattern builds JSON-safe envelopes from
-domain objects, and eventforge ships them across threads, processes or
-the network and runs the work at the other end. It also works alone as
-an in-process task runner, which bypasses all transport overhead. The
-core needs Python 3.8 or later and pydantic, and with it no broker.</p>
-<p>The model is two choices. One is the kind of exchange, pub-sub with
+with registry-pattern, which builds JSON-safe envelopes from domain
+objects, while eventforge ships them across threads, processes or the
+network and runs the work at the other end. It also works alone as an
+in-process task runner, which bypasses all transport overhead. The core
+needs Python 3.8 or later and pydantic, and with it no broker.</p>
+<p>The design has two choices. One is the kind of exchange, pub-sub with
 no return value, or request-reply with one. The other is where the other
 side lives, in this process or in another.</p>
 <blockquote>
@@ -71,7 +71,7 @@ side lives, in this process or in another.</p>
 </tbody>
 </table>
 </blockquote>
-<p>A <code>Transport</code> is where local or remote lives: the same
+<p>A <code>Transport</code> is where local or remote lives, so the same
 <code>MessageQueue</code> runs in this process on
 <code>MemoryTransport</code>, or across a network on a TCP transport.
 <code>@task</code> composes an <code>Executor</code>, an optional
@@ -192,8 +192,8 @@ demander connects with <code>RPCClient</code> or
 <code>RoundRobinRPCClient</code> over the same service name.</p>
 </dd>
 </dl>
-<p>The pool is for a trusted network and is no durable job queue: the
-demander needs every server address, there is no broker and no
+<p>The pool is for a trusted network and is no durable job queue, since
+the demander needs every server address, there is no broker and no
 discovery, and <code>WorkQueue</code> does not cross containers.</p>
 <h2 id="installation">INSTALLATION</h2>
 <pre><code>pip install .                  # from a checkout of the repository
