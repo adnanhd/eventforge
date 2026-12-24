@@ -20,14 +20,13 @@ trailing tokens) wildcards:
     ``**`` -> ``>``   (match the rest of the subject, any number of tokens)
     ``*``  -> ``*``   (match exactly one token)
 Other characters pass through unchanged. Delivered messages are still filtered
-locally via ``_matches`` (segment-aware, like memory.py) before a subscriber
+locally via ``topic_matches`` (segment-aware, like memory.py) before a subscriber
 callback fires.
 """
 
 from __future__ import annotations
 
 import asyncio
-import re
 import threading
 from collections import defaultdict
 from collections.abc import Callable
@@ -37,7 +36,7 @@ from queue import Empty, Queue
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Union
 from uuid import uuid4
 
-from eventforge.transports.base import Transport
+from eventforge.transports.base import Transport, topic_matches
 from eventforge.types import Message
 
 if TYPE_CHECKING:
@@ -56,29 +55,6 @@ def _to_nats_subject(topic: str) -> str:
         else:
             out.append(tok)
     return ".".join(out)
-
-
-def _matches(topic: str, pattern: str) -> bool:
-    """Check if topic matches an eventforge pattern.
-
-    Segment-aware: ``*`` matches a single ``.``-delimited segment, ``**``
-    matches any number of segments.
-    """
-    if pattern == topic:
-        return True
-    parts: List[str] = []
-    i = 0
-    while i < len(pattern):
-        if pattern[i : i + 2] == "**":
-            parts.append(".*")
-            i += 2
-        elif pattern[i] == "*":
-            parts.append("[^.]*")
-            i += 1
-        else:
-            parts.append(re.escape(pattern[i]))
-            i += 1
-    return re.match("^" + "".join(parts) + "$", topic) is not None
 
 
 class NatsTransport(Transport):
@@ -169,7 +145,7 @@ class NatsTransport(Transport):
         with self._lock:
             for sub_id, callback in list(self._subscribers.items()):
                 sub_topic = self._sub_topic.get(sub_id)
-                if sub_topic is not None and _matches(topic, sub_topic):
+                if sub_topic is not None and topic_matches(topic, sub_topic):
                     # Run sync callbacks off the event loop thread.
                     self._callback_pool.submit(self._safe_call, callback, msg)
             self._queues[topic].put(msg)

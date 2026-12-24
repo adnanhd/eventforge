@@ -15,41 +15,21 @@ Install the extra::
 
 from __future__ import annotations
 
-import re
 import threading
 from collections import defaultdict
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from queue import Empty, Queue
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Optional
 from uuid import uuid4
 
-from eventforge.transports.base import Transport
+from eventforge.transports.base import Transport, topic_matches
 from eventforge.types import Message
 
 try:
     import zenoh
 except ImportError:
     zenoh = None  # type: ignore[assignment]
-
-
-def _matches(topic: str, pattern: str) -> bool:
-    """Segment-aware topic matching (``*`` = one segment, ``**`` = any)."""
-    if pattern == topic:
-        return True
-    parts: List[str] = []
-    i = 0
-    while i < len(pattern):
-        if pattern[i : i + 2] == "**":
-            parts.append(".*")
-            i += 2
-        elif pattern[i] == "*":
-            parts.append("[^.]*")
-            i += 1
-        else:
-            parts.append(re.escape(pattern[i]))
-            i += 1
-    return re.match("^" + "".join(parts) + "$", topic) is not None
 
 
 def _to_zenoh_key(topic: str) -> str:
@@ -95,7 +75,7 @@ class ZenohTransport(Transport):
         with self._lock:
             for sub_id, callback in list(self._subscribers.items()):
                 sub_topic = self._sub_topic.get(sub_id)
-                if sub_topic is not None and _matches(topic, sub_topic):
+                if sub_topic is not None and topic_matches(topic, sub_topic):
                     self._callback_pool.submit(self._safe_call, callback, msg)
             self._queues[topic].put(msg)
 

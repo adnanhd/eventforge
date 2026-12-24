@@ -17,22 +17,21 @@ Wildcard mapping (eventforge topic -> Redis glob pattern used with PSUBSCRIBE):
     ``*``  -> ``*``   (Redis glob ``*`` is greedy and also crosses ``.``)
 Concrete topics with no ``*`` are pattern-subscribed verbatim, which a
 PSUBSCRIBE treats as an exact-match pattern. Delivered messages are still
-filtered locally via ``_matches`` (segment-aware, like memory.py) before a
+filtered locally via ``topic_matches`` (segment-aware, like memory.py) before a
 subscriber callback fires, so the segment semantics of eventforge ``*`` vs
 ``**`` are preserved even though the Redis glob is coarser.
 """
 
 from __future__ import annotations
 
-import re
 import threading
 from collections import defaultdict
 from collections.abc import Callable
 from queue import Empty, Queue
-from typing import TYPE_CHECKING, Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, Optional
 from uuid import uuid4
 
-from eventforge.transports.base import Transport
+from eventforge.transports.base import Transport, topic_matches
 from eventforge.types import Message
 
 if TYPE_CHECKING:
@@ -42,33 +41,10 @@ if TYPE_CHECKING:
 def _to_redis_pattern(topic: str) -> str:
     """Map an eventforge topic to a Redis glob pattern for PSUBSCRIBE.
 
-    ``**`` and ``*`` both map to a Redis ``*``. Local ``_matches`` then
+    ``**`` and ``*`` both map to a Redis ``*``. Local ``topic_matches`` then
     enforces the finer segment semantics.
     """
     return topic.replace("**", "*")
-
-
-def _matches(topic: str, pattern: str) -> bool:
-    """Check if topic matches an eventforge pattern.
-
-    Segment-aware (like memory.py's intent): ``*`` matches a single
-    ``.``-delimited segment, ``**`` matches any number of segments.
-    """
-    if pattern == topic:
-        return True
-    parts: List[str] = []
-    i = 0
-    while i < len(pattern):
-        if pattern[i : i + 2] == "**":
-            parts.append(".*")
-            i += 2
-        elif pattern[i] == "*":
-            parts.append("[^.]*")
-            i += 1
-        else:
-            parts.append(re.escape(pattern[i]))
-            i += 1
-    return re.match("^" + "".join(parts) + "$", topic) is not None
 
 
 class RedisTransport(Transport):
@@ -173,7 +149,7 @@ class RedisTransport(Transport):
         with self._lock:
             for sub_id, callback in list(self._subscribers.items()):
                 sub_topic = self._sub_topic.get(sub_id)
-                if sub_topic is not None and _matches(topic, sub_topic):
+                if sub_topic is not None and topic_matches(topic, sub_topic):
                     try:
                         callback(msg)
                     except Exception:

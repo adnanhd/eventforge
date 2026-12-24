@@ -6,6 +6,7 @@ import time
 import pytest
 
 from eventforge.transports import MemoryTransport
+from eventforge.transports.base import topic_matches
 from eventforge.types import Message
 
 
@@ -133,3 +134,38 @@ class TestMemoryTransport:
             received.append(msg.payload)
 
         assert received == [0, 1, 2, 3, 4]
+
+    @pytest.mark.parametrize(
+        "pattern, topic, delivered",
+        [
+            ("events.*", "events.user", True),
+            ("events.*", "events.user.login", False),
+            ("events.**", "events.user.login", True),
+            ("*.user", "events.user", True),
+            ("events.*", "other.user", False),
+        ],
+    )
+    def test_pattern_subscription(self, pattern, topic, delivered):
+        transport = MemoryTransport()
+        received = []
+        transport.subscribe(pattern, received.append)
+
+        transport.send(Message(topic=topic, payload=1))
+
+        assert bool(received) is delivered
+
+
+@pytest.mark.parametrize(
+    "topic, pattern, matches",
+    [
+        ("a.b", "a.b", True),
+        ("a.b", "*", False),
+        ("a.b", "**", True),
+        ("a.b", "a.b*", True),
+        ("aXb", "a.b", False),
+        ("a[1]", "a[*]", True),
+        ("a1", "a[1]", False),
+    ],
+)
+def test_topic_matches(topic, pattern, matches):
+    assert topic_matches(topic, pattern) is matches

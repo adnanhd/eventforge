@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from abc import ABC, abstractmethod
 from collections.abc import Callable
 from typing import Optional
@@ -17,6 +18,17 @@ class TransportFullError(Exception):
     """
 
     pass
+
+
+def topic_matches(topic: str, pattern: str) -> bool:
+    """Whether ``topic`` matches ``pattern``: ``*`` is one ``.``-delimited
+    segment, ``**`` any number of them."""
+    if pattern == topic:
+        return True
+    wildcards = {"**": ".*", "*": "[^.]*"}
+    parts = re.split(r"(\*\*|\*)", pattern)
+    regex = "".join(wildcards.get(part, re.escape(part)) for part in parts)
+    return re.fullmatch(regex, topic, re.DOTALL) is not None
 
 
 class Transport(ABC):

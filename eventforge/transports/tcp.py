@@ -14,7 +14,6 @@ RPCServer/RPCClient unchanged.
 from __future__ import annotations
 
 import asyncio
-import fnmatch
 import json
 import logging
 import socket
@@ -26,7 +25,7 @@ from queue import Empty, Queue
 from typing import Dict, List, Optional
 from uuid import uuid4
 
-from eventforge.transports.base import Transport
+from eventforge.transports.base import Transport, topic_matches
 from eventforge.types import Message
 
 logger = logging.getLogger(__name__)
@@ -68,12 +67,6 @@ def _serialize(msg: Message) -> bytes:
 
 def _deserialize(data: bytes) -> Message:
     return Message(**json.loads(data))
-
-
-def _topic_matches(topic: str, pattern: str) -> bool:
-    if pattern == topic:
-        return True
-    return fnmatch.fnmatch(topic, pattern)
 
 
 class TCPServerTransport(Transport):
@@ -179,7 +172,7 @@ class TCPServerTransport(Transport):
                     if sub_id in subs:
                         sub_topic = t
                         break
-                if sub_topic and _topic_matches(topic, sub_topic):
+                if sub_topic and topic_matches(topic, sub_topic):
                     try:
                         callback(msg)
                     except Exception as exc:
@@ -295,7 +288,7 @@ class TCPClientTransport(Transport):
                     if sub_id in subs:
                         sub_topic = t
                         break
-                if sub_topic and _topic_matches(topic, sub_topic):
+                if sub_topic and topic_matches(topic, sub_topic):
                     try:
                         callback(msg)
                     except Exception as exc:

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import fnmatch
 import threading
 from collections import defaultdict
 from collections.abc import Callable
@@ -11,7 +10,7 @@ from queue import Empty, Full, Queue
 from typing import Dict, List, Optional
 from uuid import uuid4
 
-from eventforge.transports.base import Transport, TransportFullError
+from eventforge.transports.base import Transport, TransportFullError, topic_matches
 from eventforge.types import Message
 
 
@@ -54,10 +53,10 @@ class MemoryTransport(Transport):
             # depends on whether anything ever drains the receive() queue
             # for this topic. ``self._sub_topic[sub_id]`` gives the
             # subscription's pattern in O(1); we only run the (potentially
-            # expensive) ``_matches`` check after that lookup.
+            # expensive) ``topic_matches`` check after that lookup.
             for sub_id, callback in list(self._subscribers.items()):
                 sub_topic = self._sub_topic.get(sub_id)
-                if sub_topic is not None and self._matches(topic, sub_topic):
+                if sub_topic is not None and topic_matches(topic, sub_topic):
                     try:
                         callback(message)
                     except Exception:
@@ -132,15 +131,3 @@ class MemoryTransport(Transport):
             self._subscribers.clear()
             self._topic_subs.clear()
             self._sub_topic.clear()
-
-    def _matches(self, topic: str, pattern: str) -> bool:
-        """Check if topic matches pattern (supports * and **)."""
-        if pattern == topic:
-            return True
-        # Convert pattern to fnmatch style
-        # ** matches any number of segments
-        # * matches single segment
-        pattern = pattern.replace("**", "__DOUBLE__")
-        pattern = pattern.replace("*", "[^.]*")
-        pattern = pattern.replace("__DOUBLE__", "*")
-        return fnmatch.fnmatch(topic, pattern)
