@@ -1,8 +1,8 @@
 '\" t
-.TH "observer\-pattern" "7" "" "observer\-pattern 0.1.0" "Miscellaneous Information Manual"
+.TH "eventforge" "7" "" "eventforge 0.1.0" "Miscellaneous Information Manual"
 .SH NAME
-observer\-pattern \- eventforge, message\-driven task execution with
-pub\-sub, executors and RPC
+eventforge \- message\-driven task execution with pub\-sub, executors
+and RPC
 .SH SYNOPSIS
 .IP
 .EX
@@ -12,11 +12,10 @@ from eventforge import RPCServer, RPCClient, task
 python \-m eventforge.worker \-\-import MODULE \-\-service NAME \-\-port PORT
 .EE
 .SH DESCRIPTION
-The repository observer\-pattern holds the Python package
-\f[CR]eventforge\f[R], the execution and dispatch layer of the pair with
-registry\-pattern, which builds JSON\-safe envelopes from domain
-objects, while eventforge ships them across threads, processes or the
-network and runs the work at the other end.
+The Python package \f[CR]eventforge\f[R] is the execution and dispatch
+layer of the pair with registry\-pattern, which builds JSON\-safe
+envelopes from domain objects, while eventforge ships them across
+threads, processes or the network and runs the work at the other end.
 It also works alone as an in\-process task runner, which bypasses all
 transport overhead.
 The core needs Python 3.8 or later and pydantic, and with it no broker.
@@ -201,19 +200,19 @@ The library itself has no exit status.
 .IP
 .EX
 make test       # pytest on tests/, the page test included
-make docs       # write man/observer\-pattern.7 and site/observer\-pattern/index.html from docs/observer\-pattern.rst
-make install    # man/observer\-pattern.7 into PREFIX/share/man/man7, PREFIX being \(ti/.local unless given
+make docs       # write man/eventforge.7 and site/eventforge/index.html from docs/eventforge.rst
+make install    # man/eventforge.7 into PREFIX/share/man/man7, PREFIX being \(ti/.local unless given
 make sphinx     # the Sphinx pages of docs/ into docs/_build
 .EE
 .PP
-docs/observer\-pattern.rst is the one source of the man page and the
-site page; pandoc renders both with docs/man.lua and docs/template.html,
-and docs/conf.py leaves it out of the Sphinx project.
+docs/eventforge.rst is the one source of the man page and the site page;
+pandoc renders both with docs/man.lua and docs/template.html, and
+docs/conf.py leaves it out of the Sphinx project.
 The Redis tests use \f[CR]fakeredis\f[R], and the NATS tests are skipped
 unless a server listens on \f[CR]nats://localhost:4222\f[R].
 A test fails when a committed page differs from what
 \f[CR]make docs\f[R] would write.
-observer\-pattern is a library, so it has no binary of its own and no
+eventforge is a library, so it has no binary of its own and no
 completions.
 .SH SEE ALSO
 registry\-pattern(7)

@@ -117,9 +117,9 @@ venv.bak/
 # Rope project settings
 .ropeproject
 
-# mkdocs documentation; site/observer-pattern/ is the page make docs writes
+# mkdocs documentation; site/eventforge/ is the page make docs writes
 /site/*
-!/site/observer-pattern/
+!/site/eventforge/
 
 # mypy
 .mypy_cache/

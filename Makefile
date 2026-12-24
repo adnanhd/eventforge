@@ -10,7 +10,7 @@ export PREFIX MAN7DIR
 
 help:
 	@echo "make targets:"
-	@echo "  install      install man/observer-pattern.7 into PREFIX/share/man/man7"
+	@echo "  install      install man/eventforge.7 into PREFIX/share/man/man7"
 	@echo "  install-package  pip-install the package"
 	@echo "  install-dev  pip-install with [dev] extras"
 	@echo "  test         pytest"
@@ -21,12 +21,12 @@ help:
 	@echo "  clean        remove build artefacts"
 	@echo "  build        build sdist + wheel"
 	@echo "  upload       twine upload dist/*"
-	@echo "  docs         write man/observer-pattern.7 and site/observer-pattern/index.html"
+	@echo "  docs         write man/eventforge.7 and site/eventforge/index.html"
 	@echo "  sphinx       build sphinx docs"
 
 # A library has no binary and no completions: its man page, section 7, is all that is installed.
-install: man/observer-pattern.7
-	install -Dm644 man/observer-pattern.7 "$$MAN7DIR/observer-pattern.7"
+install: man/eventforge.7
+	install -Dm644 man/eventforge.7 "$$MAN7DIR/eventforge.7"
 	! command -v makewhatis >/dev/null || makewhatis "$$PREFIX/share/man"
 
 install-package:
@@ -68,10 +68,10 @@ build: clean
 upload: build
 	python -m twine upload dist/*
 
-# Writes man/observer-pattern.7 and site/observer-pattern/index.html; pandoc renders both from
-# docs/observer-pattern.rst.
+# Writes man/eventforge.7 and site/eventforge/index.html; pandoc renders both from
+# docs/eventforge.rst.
 docs:
-	OBSERVER_PATTERN_WRITE_DOCS=1 python3 -m pytest -q tests/test_pages.py
+	EVENTFORGE_WRITE_DOCS=1 python3 -m pytest -q tests/test_pages.py
 
 sphinx:
 	cd docs && make html

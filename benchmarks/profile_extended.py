@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Extended profiling for observer-pattern (v2).
+"""Extended profiling for eventforge (v2).
 
 Picks up where ``profile_components.py`` leaves off. Seven new sections:
 
@@ -290,7 +290,7 @@ def section_sub_unsub_churn(suite: BenchSuite) -> None:
 
 def main() -> int:
     args = parse_args()
-    suite = BenchSuite(name="observer-pattern.profile_extended", cli=args)
+    suite = BenchSuite(name="eventforge.profile_extended", cli=args)
 
     section_topic_sub_grid(suite)
     section_pattern_matching(suite)

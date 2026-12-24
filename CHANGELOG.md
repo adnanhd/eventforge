@@ -79,4 +79,4 @@ import name `callpyback` is gone, replaced by `eventforge`.
 - `pyrightconfig.json` no longer carries the developer's local conda
   prefix path.
 
-[0.1.0]: https://github.com/adnanhd/observer-pattern/releases/tag/v0.1.0
+[0.1.0]: https://github.com/adnanhd/eventforge/releases/tag/v0.1.0

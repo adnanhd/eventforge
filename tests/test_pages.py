@@ -1,4 +1,4 @@
-"""The man and HTML pages are what pandoc makes from docs/observer-pattern.rst, docs/man.lua setting the man page's lists
+"""The man and HTML pages are what pandoc makes from docs/eventforge.rst, docs/man.lua setting the man page's lists
 compactly; `make docs` writes them."""
 
 import os
@@ -23,20 +23,20 @@ def pandoc(source: str, *args: str) -> str:
 
 
 def test_the_committed_pages_are_the_ones_pandoc_makes_from_the_rst():
-    source = (REPO / "docs/observer-pattern.rst").read_text()
-    made = {"man/observer-pattern.7": pandoc(source, "-t", "man", "-V", "pandoc-version=", "--lua-filter",
+    source = (REPO / "docs/eventforge.rst").read_text()
+    made = {"man/eventforge.7": pandoc(source, "-t", "man", "-V", "pandoc-version=", "--lua-filter",
                                    str(REPO / "docs/man.lua")),
-            "site/observer-pattern/index.html": pandoc(source, "-t", "html5", "--template", str(REPO / "docs/template.html"),
+            "site/eventforge/index.html": pandoc(source, "-t", "html5", "--template", str(REPO / "docs/template.html"),
                                              "--shift-heading-level-by=1")}
     for rel, wanted in made.items():
-        if os.environ.get("OBSERVER_PATTERN_WRITE_DOCS"):
+        if os.environ.get("EVENTFORGE_WRITE_DOCS"):
             (REPO / rel).parent.mkdir(parents=True, exist_ok=True)
             (REPO / rel).write_text(wanted)
-        assert (REPO / rel).read_text() == wanted, f"{rel} is not what pandoc makes from docs/observer-pattern.rst; run make docs"
+        assert (REPO / rel).read_text() == wanted, f"{rel} is not what pandoc makes from docs/eventforge.rst; run make docs"
 
 
 def test_the_page_holds_nothing_of_one_machine():
-    found = PRIVATE.findall((REPO / "docs/observer-pattern.rst").read_text())
+    found = PRIVATE.findall((REPO / "docs/eventforge.rst").read_text())
     assert not found, found
 
 
@@ -48,5 +48,5 @@ def test_make_install_takes_the_prefix_as_written(tmp_path: Path) -> None:
     done = subprocess.run(["make", "-s", "-C", str(REPO), "install", f"PREFIX={prefix}"], capture_output=True,
                           text=True, env=env, timeout=60)
     assert done.returncode == 0, done.stderr
-    assert (prefix / "share/man/man7/observer-pattern.7").read_bytes() == (REPO / "man/observer-pattern.7").read_bytes()
+    assert (prefix / "share/man/man7/eventforge.7").read_bytes() == (REPO / "man/eventforge.7").read_bytes()
     assert sorted(path.name for path in tmp_path.iterdir()) == [prefix.name]

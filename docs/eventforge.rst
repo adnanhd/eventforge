@@ -1,12 +1,12 @@
-:title: observer-pattern
+:title: eventforge
 :section: 7
-:footer: observer-pattern 0.1.0
+:footer: eventforge 0.1.0
 :header: Miscellaneous Information Manual
 
 NAME
 ====
 
-observer-pattern - eventforge, message-driven task execution with pub-sub, executors and RPC
+eventforge - message-driven task execution with pub-sub, executors and RPC
 
 SYNOPSIS
 ========
@@ -21,7 +21,7 @@ SYNOPSIS
 DESCRIPTION
 ===========
 
-The repository observer-pattern holds the Python package ``eventforge``, the execution and dispatch layer of the pair
+The Python package ``eventforge`` is the execution and dispatch layer of the pair
 with registry-pattern, which builds JSON-safe envelopes from domain objects, while eventforge ships them across
 threads, processes or the network and runs the work at the other end.
 It also works alone as an in-process task runner, which bypasses all transport overhead.
@@ -167,15 +167,15 @@ DEVELOPMENT
 ::
 
    make test       # pytest on tests/, the page test included
-   make docs       # write man/observer-pattern.7 and site/observer-pattern/index.html from docs/observer-pattern.rst
-   make install    # man/observer-pattern.7 into PREFIX/share/man/man7, PREFIX being ~/.local unless given
+   make docs       # write man/eventforge.7 and site/eventforge/index.html from docs/eventforge.rst
+   make install    # man/eventforge.7 into PREFIX/share/man/man7, PREFIX being ~/.local unless given
    make sphinx     # the Sphinx pages of docs/ into docs/_build
 
-docs/observer-pattern.rst is the one source of the man page and the site page; pandoc renders both with docs/man.lua and
+docs/eventforge.rst is the one source of the man page and the site page; pandoc renders both with docs/man.lua and
 docs/template.html, and docs/conf.py leaves it out of the Sphinx project.
 The Redis tests use ``fakeredis``, and the NATS tests are skipped unless a server listens on ``nats://localhost:4222``.
 A test fails when a committed page differs from what ``make docs`` would write.
-observer-pattern is a library, so it has no binary of its own and no completions.
+eventforge is a library, so it has no binary of its own and no completions.
 
 SEE ALSO
 ========

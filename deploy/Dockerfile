@@ -17,7 +17,7 @@
 FROM python:3.11-slim
 
 LABEL org.opencontainers.image.title="eventforge" \
-      org.opencontainers.image.source="https://github.com/adnanhd/observer-pattern" \
+      org.opencontainers.image.source="https://github.com/adnanhd/eventforge" \
       org.opencontainers.image.description="RPC server-worker node for eventforge-network topologies"
 
 ENV PYTHONUNBUFFERED=1 \

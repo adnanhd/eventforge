@@ -1,15 +1,15 @@
-# observer-pattern
+# eventforge
 
 [![Docker](https://img.shields.io/badge/Docker-deploy%2FDockerfile-2496ED?logo=docker&logoColor=white)](deploy/Dockerfile)
 [![Apptainer](https://img.shields.io/badge/Apptainer-deploy%2Fapptainer-1D4ED8?logo=linuxcontainers&logoColor=white)](deploy/apptainer/eventforge.def)
 
-Message-driven task execution with pub-sub, executors, work queues and RPC, in the Python package `eventforge`.
+Message-driven task execution with pub-sub, executors, work queues and RPC, in one Python package.
 
 `eventforge` is the execution and dispatch layer. Pair it with
 [`registry-pattern`](https://github.com/adnanhd/registry-pattern) for the validation and serialization layer:
 `registry-pattern` builds JSON-safe envelopes from your domain objects, and `eventforge` ships them across threads,
 processes or the network and runs the work on the other end. It also works as a standalone in-process task runner,
-which bypasses all transport overhead. `docs/observer-pattern.rst` is the man page, `observer-pattern(7)`; `docs/` holds
+which bypasses all transport overhead. `docs/eventforge.rst` is the man page, `eventforge(7)`; `docs/` holds
 the long form.
 
 ## Install
@@ -17,9 +17,9 @@ the long form.
 The package is not on PyPI; install it from git or from a checkout (Python 3.8 or later):
 
 ```bash
-pip install git+https://github.com/adnanhd/observer-pattern.git
+pip install git+https://github.com/adnanhd/eventforge.git
 pip install -e '.[redis]'      # from a checkout, with an extra
-make install                   # the man page observer-pattern(7), into ~/.local/share/man/man7 or MAN7DIR
+make install                   # the man page eventforge(7), into ~/.local/share/man/man7 or MAN7DIR
 ```
 
 The core install pulls only `pydantic` (and `typing-extensions` before Python 3.10). The Memory and TCP transports are
@@ -160,7 +160,7 @@ without its required `name` and `extract` arguments and stop with a `TypeError`.
 ```bash
 pip install -e '.[dev]'
 pytest
-make docs         # write man/observer-pattern.7 and site/observer-pattern/index.html
+make docs         # write man/eventforge.7 and site/eventforge/index.html
 ```
 
 The Redis tests use `fakeredis`; the NATS tests skip unless a server listens on `nats://localhost:4222`. `make lint`

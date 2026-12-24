@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>observer-pattern(7)</title>
+<title>eventforge(7)</title>
 <style>
 :root { --text: #222; --page: #fdfdfd; --dim: #666; --box: #f2f2f2; --rule: #ddd; }
 @media (prefers-color-scheme: dark) {
@@ -27,24 +27,24 @@ pre { padding: .75rem 1rem; overflow-x: auto; background: var(--box); line-heigh
 </style>
 </head>
 <body>
-<header><h1>observer-pattern(7)</h1><span>Miscellaneous Information Manual</span><span>observer-pattern(7)</span></header>
+<header><h1>eventforge(7)</h1><span>Miscellaneous Information Manual</span><span>eventforge(7)</span></header>
 <main>
 <h2 id="name">NAME</h2>
-<p>observer-pattern - eventforge, message-driven task execution with
-pub-sub, executors and RPC</p>
+<p>eventforge - message-driven task execution with pub-sub, executors
+and RPC</p>
 <h2 id="synopsis">SYNOPSIS</h2>
 <pre><code>from eventforge import MessageQueue, WorkQueue, Executor, ExecutionMode
 from eventforge import RPCServer, RPCClient, task
 
 python -m eventforge.worker --import MODULE --service NAME --port PORT</code></pre>
 <h2 id="description">DESCRIPTION</h2>
-<p>The repository observer-pattern holds the Python package
-<code>eventforge</code>, the execution and dispatch layer of the pair
-with registry-pattern, which builds JSON-safe envelopes from domain
-objects, while eventforge ships them across threads, processes or the
-network and runs the work at the other end. It also works alone as an
-in-process task runner, which bypasses all transport overhead. The core
-needs Python 3.8 or later and pydantic, and with it no broker.</p>
+<p>The Python package <code>eventforge</code> is the execution and
+dispatch layer of the pair with registry-pattern, which builds JSON-safe
+envelopes from domain objects, while eventforge ships them across
+threads, processes or the network and runs the work at the other end. It
+also works alone as an in-process task runner, which bypasses all
+transport overhead. The core needs Python 3.8 or later and pydantic, and
+with it no broker.</p>
 <p>The design has two choices. One is the kind of exchange, pub-sub with
 no return value, or request-reply with one. The other is where the other
 side lives, in this process or in another.</p>
@@ -206,21 +206,21 @@ pip install -e &#39;.[redis]&#39;      # the same, editable and with an extra</c
 itself has no exit status.</p>
 <h2 id="development">DEVELOPMENT</h2>
 <pre><code>make test       # pytest on tests/, the page test included
-make docs       # write man/observer-pattern.7 and site/observer-pattern/index.html from docs/observer-pattern.rst
-make install    # man/observer-pattern.7 into PREFIX/share/man/man7, PREFIX being ~/.local unless given
+make docs       # write man/eventforge.7 and site/eventforge/index.html from docs/eventforge.rst
+make install    # man/eventforge.7 into PREFIX/share/man/man7, PREFIX being ~/.local unless given
 make sphinx     # the Sphinx pages of docs/ into docs/_build</code></pre>
-<p>docs/observer-pattern.rst is the one source of the man page and the
-site page; pandoc renders both with docs/man.lua and docs/template.html,
-and docs/conf.py leaves it out of the Sphinx project. The Redis tests
-use <code>fakeredis</code>, and the NATS tests are skipped unless a
-server listens on <code>nats://localhost:4222</code>. A test fails when
-a committed page differs from what <code>make docs</code> would write.
-observer-pattern is a library, so it has no binary of its own and no
+<p>docs/eventforge.rst is the one source of the man page and the site
+page; pandoc renders both with docs/man.lua and docs/template.html, and
+docs/conf.py leaves it out of the Sphinx project. The Redis tests use
+<code>fakeredis</code>, and the NATS tests are skipped unless a server
+listens on <code>nats://localhost:4222</code>. A test fails when a
+committed page differs from what <code>make docs</code> would write.
+eventforge is a library, so it has no binary of its own and no
 completions.</p>
 <h2 id="see-also">SEE ALSO</h2>
 <p>registry-pattern(7)</p>
 </main>
-<footer><span>observer-pattern
-0.1.0</span><span></span><span>observer-pattern(7)</span></footer>
+<footer><span>eventforge
+0.1.0</span><span></span><span>eventforge(7)</span></footer>
 </body>
 </html>

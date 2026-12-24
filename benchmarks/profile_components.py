@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Comprehensive profiling of observer-pattern hot paths (v2).
+"""Comprehensive profiling of eventforge hot paths (v2).
 
 Eight sections; wall-clock sections go through ``bench.BenchSuite`` so they
 collect stats (best / median / p95 / stddev), can dump JSON, and can diff
@@ -318,7 +318,7 @@ def section_tracemalloc() -> None:
 
 def main() -> int:
     args = parse_args()
-    suite = BenchSuite(name="observer-pattern.profile_components", cli=args)
+    suite = BenchSuite(name="eventforge.profile_components", cli=args)
 
     section_subscriber_sweep(suite)
     section_dispatcher_comparison(suite)
